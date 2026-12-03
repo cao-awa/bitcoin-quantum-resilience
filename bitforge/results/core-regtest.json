@@ -1,0 +1,15 @@
+{
+  "chain": "regtest",
+  "core": "/Satoshi:32.1.0/",
+  "core_signature_enforcement": false,
+  "decoded_txid_matches": true,
+  "decoded_weight_matches": true,
+  "funding_height": 1,
+  "integration": "Bitcoin Core transaction/UTXO interoperability plus Rust authorization sidecar; not a patched Core consensus implementation",
+  "invalid_pqc_sidecar_rejected": true,
+  "matured_at": 102,
+  "sidecar_verify_ns": 131834,
+  "unmodified_core_mined_invalid_pqc_signature": true,
+  "valid_pqc_sidecar_accepted": true,
+  "weight": 5713
+}

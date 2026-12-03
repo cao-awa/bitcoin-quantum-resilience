@@ -1,0 +1,31 @@
+"""Attach host metadata and render measured Bitforge results."""
+
+import csv
+import json
+import platform
+from pathlib import Path
+import shutil
+import subprocess
+
+
+root = Path(__file__).resolve().parents[1]
+directory = root/"results"
+cost_path = directory/"costs.json"
+data = json.loads(cost_path.read_text())
+rustc = shutil.which("rustc") or str(Path.home()/".cargo/bin/rustc")
+data["rustc"] = subprocess.check_output([rustc,"--version"],text=True).strip()
+data["cpu"] = subprocess.check_output(["sysctl","-n","machdep.cpu.brand_string"],text=True).strip() if platform.system()=="Darwin" else platform.processor()
+data["measurement"] = "single-host warm validation, no statistical speedup guarantee"
+cost_path.write_text(json.dumps(data,indent=2)+"\n")
+with (directory/"costs.csv").open("w",newline="") as f:
+    fields = [k for k in data["rows"][0] if k!="samples_ns"]
+    writer = csv.DictWriter(f,fieldnames=fields)
+    writer.writeheader()
+    writer.writerows({k:v for k,v in row.items() if k!="samples_ns"} for row in data["rows"])
+lines = ["# Bitforge measurements","",data["cpu"]+"; "+data["rustc"]+"; release profile.","","Each case contains one transaction with the stated number of inputs. Times cover complete simulator block acceptance. Every configuration records eleven repetitions after warm-up.","","| Inputs | Threads | Median (ms) | p95 (ms) | Weight (WU) | Signed-message bytes |","| --- | --- | --- | --- | --- | --- |"]
+for r in data["rows"]:
+    lines.append("| %d | %d | %.3f | %.3f | %d | %d |" % (r["inputs"],r["threads"],r["verify_median_ns"]/1e6,r["verify_p95_ns"]/1e6,r["block_weight"],r["message_bytes"]))
+core = json.loads((directory/"core-regtest.json").read_text())
+network = json.loads((directory/"network.json").read_text())
+lines += ["","## Network","","Three loopback TCP nodes converged: `%s`. Double-spend rejection: `%s`. Recovery-key spending after branch replacement: `%s`." % (network["converged"],network["double_spend_rejected"],network["recovery_after_reorg"]),"","## Bitcoin Core","", "Core version: `%s`. Rust-generated transaction txid and weight match Core decoding. A valid PQC authorization passes the Rust sidecar; a corrupted signature is rejected by that sidecar. Unmodified Core mined the corrupted-signature spend because it has no deployed rule for this witness-v2 authorization. This is measured Core interoperability with a Rust prototype sidecar, not PQC enforcement by a patched Core node." % core["core"],"","## Interpretation","","The 448-input case approaches the proposal's signed-message budget while staying below the simulator's block-weight limit. These are measured workloads, not an exhaustive adversarial worst-case bound. Cache behavior, processor load and signature inputs affect timings. Raw samples are in costs.json; the initial transaction-only dispatch measurements are retained in costs-initial-dispatch.json. Neither dataset includes TCP latency or Core validation inside the timed section.","","![Validation cost](figures/validation.png)",""]
+(directory/"REPORT.md").write_text("\n".join(lines))

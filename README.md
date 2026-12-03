@@ -6,6 +6,19 @@ Bitcoin Quantum Resilience proposes a Bitcoin protocol extension that lets owner
 
 The repository contains the [BIP specification](bip-p2mr-mldsa65.md), Python authorization code, executable test vectors, and local attack experiments. The current implementation is a Python protocol harness; Bitcoin Core integration and network activation remain development work.
 
+## Bitforge: local blockchain simulator
+
+[Bitforge](bitforge/README.md) is the Rust protocol laboratory in this repository. It includes persistent UTXO branch state, atomic block validation, loopback TCP nodes, mempool conflicts, fork/reorg scenarios, parallel authorization and validation-cost benchmarks. P2MR ML-DSA-65 is its first authorization strategy.
+
+```bash
+cargo test --manifest-path bitforge/Cargo.toml --locked
+cargo run --release --manifest-path bitforge/Cargo.toml --locked -- demo
+cargo run --release --manifest-path bitforge/Cargo.toml --locked -- bench 11
+python3 bitforge/tools/core_regtest.py
+```
+
+The Core bridge uses a real isolated regtest with a Rust authorization sidecar. See the [measured results](bitforge/results/REPORT.md) for the exact integration boundary and validation costs.
+
 ## Design
 
 A P2MR output commits to a tree of spending paths. This proposal assigns leaf version `0xc4` to a fixed ML-DSA-65 authorization rule. Primary and recovery paths can use separate post-quantum keys.
