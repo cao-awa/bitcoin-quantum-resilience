@@ -59,7 +59,7 @@ python3 tools/core_regtest.py
 
 The script starts a fresh isolated regtest in a temporary directory, disables external network activity, mines 102 blocks to the Rust-generated P2MR address and invokes `bitforge core-check`. The Rust bridge signs a spend of the actual mature Core coinbase output. It compares Core's decoded txid and weight, accepts the valid authorization in the Rust sidecar and rejects a corrupted signature there. It then tests the same corruption against unmodified Core using `generateblock` and stops the daemon.
 
-Core 32.1 accepts that corrupted-signature spend because witness-v2 P2MR authorization is not deployed there. This check exposes the integration boundary: the bridge is a Core UTXO/serialization prototype with a Rust authorization sidecar. It is not a patch enabling P2MR consensus rules inside `bitcoind`. The installed Core implementation remains unchanged.
+Core 32.1 accepts that corrupted-signature spend because witness-v2 P2MR authorization is not deployed there. This check exposes the integration boundary: the bridge is a Core UTXO/serialization prototype with a Rust authorization sidecar. It is not a patch enabling P2MR consensus rules inside `bitcoind`. The installed Core implementation remains unchanged. For native consensus enforcement, build and run the separate [Core P2MR/PQC prototype](../core-pqc/README.md).
 
 ## Chain model
 
@@ -86,6 +86,6 @@ The tests cover Python/Rust signature-message interoperability, primary and reco
 | `ledger` | Persistent UTXO state, mempool, block validation and branch selection |
 | `net` | Bounded loopback TCP transport and node commands |
 | `bench` | Network scenarios and measured block-validation workloads |
-| `core` | Actual Core regtest transaction/UTXO interoperability |
+| `core` | Core transaction/UTXO interoperability and an ephemeral signing pipe for native tests |
 
 The library and CLI use the BSD 3-Clause license.

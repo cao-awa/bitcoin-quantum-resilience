@@ -10,6 +10,7 @@ fn main() {
 fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let result=match args.get(1).map(String::as_str).unwrap_or("demo") {
+        "core-wallet"=>{bitforge::core::wallet_pipe()?;return Ok(());},
         "core-check"=>bitforge::core::check(args.get(2).ok_or("core-check requires isolated regtest datadir")?)?,
         "demo"=>bench::demo()?,
         "bench"=>bench::benchmark(args.get(2).and_then(|s|s.parse().ok()).unwrap_or(9).clamp(1,100))?,

@@ -88,3 +88,30 @@ pub fn check(datadir: &str) -> Result<Value> {
         json!({"core":rpc(datadir,"getnetworkinfo",&[])?["subversion"],"chain":"regtest","funding_height":1,"matured_at":102,"decoded_txid_matches":true,"decoded_weight_matches":true,"weight":tx.weight(),"valid_pqc_sidecar_accepted":true,"invalid_pqc_sidecar_rejected":true,"sidecar_verify_ns":sidecar_ns,"unmodified_core_mined_invalid_pqc_signature":generated.get("hash").is_some(),"core_signature_enforcement":false,"integration":"Bitcoin Core transaction/UTXO interoperability plus Rust authorization sidecar; not a patched Core consensus implementation"}),
     )
 }
+
+pub fn wallet_pipe() -> crate::protocol::Result<()> {
+    use crate::protocol::*;
+    use std::io::{BufRead, Write};
+    let wallet = Wallet::new()?;
+    let script = wallet.output(0).script;
+    let mut stdout = std::io::stdout().lock();
+    writeln!(stdout, "{}", serde_json::json!({"script":hex::encode(&script),"pk":hex::encode(&wallet.pk),"recovery":hex::encode(&wallet.recovery)})).map_err(|e|e.to_string())?;
+    stdout.flush().map_err(|e| e.to_string())?;
+    for line in std::io::stdin().lock().lines() {
+        let value: serde_json::Value =
+            serde_json::from_str(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let mut tx: Tx = serde_json::from_value(value["tx"].clone()).map_err(|e| e.to_string())?;
+        let spent: Vec<Output> =
+            serde_json::from_value(value["spent"].clone()).map_err(|e| e.to_string())?;
+        let recovery = value["recovery"].as_bool().unwrap_or(false);
+        let context = value["context"]
+            .as_str()
+            .map(str::as_bytes)
+            .unwrap_or(CONTEXT);
+        wallet.sign_context(&mut tx, &spent, recovery, context)?;
+        let bytes = (tx.transcript(&spent)?.len() + 36) * tx.inputs.len();
+        writeln!(stdout,"{}",serde_json::json!({"raw":hex::encode(tx.encode(true)),"message_bytes":bytes,"weight":tx.weight()})).map_err(|e|e.to_string())?;
+        stdout.flush().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

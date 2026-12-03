@@ -172,6 +172,15 @@ impl Wallet {
         Output { value, script }
     }
     pub fn sign(&self, tx: &mut Tx, spent: &[Output], recovery: bool) -> Result<()> {
+        self.sign_context(tx, spent, recovery, CONTEXT)
+    }
+    pub fn sign_context(
+        &self,
+        tx: &mut Tx,
+        spent: &[Output],
+        recovery: bool,
+        context: &[u8],
+    ) -> Result<()> {
         let (pk, sk, sibling) = if recovery {
             (&self.recovery, &self.recovery_sk, &self.pk)
         } else {
@@ -183,7 +192,7 @@ impl Wallet {
             let mut m = base.clone();
             m.extend_from_slice(&(j as u32).to_le_bytes());
             m.extend_from_slice(&leaf(pk));
-            let sig = sk.try_sign(&m, CONTEXT).map_err(str::to_owned)?;
+            let sig = sk.try_sign(&m, context).map_err(str::to_owned)?;
             let mut control = vec![0xc5];
             control.extend_from_slice(&leaf(sibling));
             tx.witnesses

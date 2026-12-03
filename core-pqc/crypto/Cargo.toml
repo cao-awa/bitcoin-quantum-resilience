@@ -1,0 +1,17 @@
+[package]
+name = "p2mr-pqc-consensus"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "BSD-3-Clause"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+fips204 = { version = "=0.4.6", default-features = false, features = ["ml-dsa-65"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"

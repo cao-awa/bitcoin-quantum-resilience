@@ -1,0 +1,10 @@
+{
+  "command": "test_bitcoin --run_test=p2mr_pqc_tests,txvalidationcache_tests,miner_tests,script_tests,coins_tests --report_level=short --color_output=no",
+  "exit_code": 0,
+  "passed_test_cases": 38,
+  "skipped_unselected_test_cases": 728,
+  "passed_assertions": 1994434,
+  "summary": "Running 38 test cases...\n\nTest module \"Bitcoin Core Test Suite\" has passed with:\n  38 test cases out of 766 passed\n  728 test cases out of 766 skipped\n  1994434 assertions out of 1994434 passed",
+  "patch_sha256": "020b7a8b854443132545ee090a22b68e955e2d21628c17a3f1e485aba5cdfaaf",
+  "test_binary_sha256": "3087bbbd12b73881ed5e3bb2c1f66e058726e0f8df3b91c9e097467f6f683a1f"
+}

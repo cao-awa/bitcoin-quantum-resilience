@@ -4,7 +4,17 @@
 
 Bitcoin Quantum Resilience proposes a Bitcoin protocol extension that lets owners move BTC into outputs authorized by post-quantum signatures. It combines the script trees of [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) with ML-DSA-65, the NIST Category 3 signature scheme standardized in [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final).
 
-The repository contains the [BIP specification](bip-p2mr-mldsa65.md), Python authorization code, executable test vectors, and local attack experiments. The current implementation is a Python protocol harness; Bitcoin Core integration and network activation remain development work.
+The repository contains the [BIP specification](bip-p2mr-mldsa65.md), Python authorization code, executable test vectors, and local attack experiments. The implementation includes Python and Rust authorization code and a native Bitcoin Core consensus prototype for regtest. Network activation remains a deployment decision.
+
+## Native Bitcoin Core regtest
+
+[The Core consensus prototype](core-pqc/README.md) makes patched `bitcoind` validate P2MR/PQC signatures directly. It includes three-node P2P tests, native C++ interoperability checks, block message budgets and [measured Core costs](core-pqc/results/REPORT.md).
+
+```bash
+python3.13 core-pqc/tools/build.py
+python3.13 core-pqc/tools/regtest.py --core-source ../.core-work/bitcoin --bitcoind ../.core-work/build/bin/bitcoind
+python3.13 core-pqc/tools/report.py
+```
 
 ## Bitforge: local blockchain simulator
 
@@ -14,10 +24,9 @@ The repository contains the [BIP specification](bip-p2mr-mldsa65.md), Python aut
 cargo test --manifest-path bitforge/Cargo.toml --locked
 cargo run --release --manifest-path bitforge/Cargo.toml --locked -- demo
 cargo run --release --manifest-path bitforge/Cargo.toml --locked -- bench 11
-python3 bitforge/tools/core_regtest.py
 ```
 
-The Core bridge uses a real isolated regtest with a Rust authorization sidecar. See the [measured results](bitforge/results/REPORT.md) for the exact integration boundary and validation costs.
+The original Core bridge records serialization and UTXO interoperability with an unmodified node. The [native Core prototype](core-pqc/README.md) adds P2MR/PQC consensus enforcement inside `bitcoind`, a three-node regtest runner and [Core cost measurements](core-pqc/results/REPORT.md). See the [Bitforge results](bitforge/results/REPORT.md) for simulator costs.
 
 ## Design
 
