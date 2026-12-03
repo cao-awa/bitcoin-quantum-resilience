@@ -1,0 +1,14 @@
+{
+  "seed": 20261203,
+  "python": "3.9.6",
+  "protocol": {
+    "checks": 356,
+    "mismatches": 0,
+    "invalid_accepted": 0,
+    "protocol_context_interoperability": [
+      true,
+      true
+    ],
+    "independent_mutation_rejected": true
+  }
+}

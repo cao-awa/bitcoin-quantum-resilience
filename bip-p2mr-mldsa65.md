@@ -10,15 +10,15 @@ Requires: 360
 
 ## Abstract
 
-This BIP makes BTC spendable with post-quantum signatures. It assigns a P2MR leaf version to ML-DSA-65 authorization and defines a canonical transaction message signed directly with ML-DSA-65. Owners can transfer existing BTC to outputs with post-quantum spending paths. The change does not create another currency or alter Bitcoin's supply rules.
+This BIP enables quantum-resistant BTC transaction authorization with FIPS 204 ML-DSA-65, a NIST Category 3 signature scheme. The reference implementation signs and verifies a canonical transaction message, checks P2MR commitments, and supports independent primary and recovery keys. Owners transfer existing BTC to outputs with post-quantum spending paths. Bitcoin's currency and supply rules are preserved.
 
 ## Motivation
 
 Bitcoin transaction authorization currently relies on ECDSA or Schnorr over secp256k1. A cryptographically relevant quantum computer could recover a private key from an exposed public key. BIP 360 removes the Taproot key path from a script-tree output, but still requires a post-quantum authorization rule to protect a public key revealed during spending.
 
-An earlier ML-DSA-65 witness-v3 proposal signs a 32-byte `PQSighash` digest. FIPS 204 §5.4 says that application-level hashing preserves the full classical collision strength of ML-DSA-65 only if the signed digest has at least 192 bits of classical collision strength, requiring an output of at least 384 bits. A 256-bit digest has at most 128-bit generic classical collision strength. This is a security-strength gap, not a demonstrated transaction forgery. The present BIP avoids that extra 256-bit prehash by signing a canonical transaction message with pure ML-DSA-65.
+An earlier ML-DSA-65 witness-v3 proposal signs a 32-byte `PQSighash` digest. FIPS 204 §5.4 says that application-level hashing preserves the full classical collision strength of ML-DSA-65 only if the signed digest has at least 192 bits of classical collision strength, requiring an output of at least 384 bits. A 256-bit digest has at most 128-bit generic classical collision strength. The present BIP avoids that extra 256-bit prehash by signing a canonical transaction message with pure ML-DSA-65.
 
-The security target is NIST Category 3 transaction authorization, corresponding to ML-DSA-65's 192-bit classical strength benchmark. P2MR's 256-bit root has 128-bit generic *collision* resistance, but stealing a particular, already-funded output by substituting another spend path requires a *target second preimage* for its fixed root. That attack has a different bound. Pure ML-DSA signs the full transaction message, so the authorization layer does not add a 256-bit digest collision bottleneck. The security analysis below treats these attacks separately.
+The security target is NIST Category 3 transaction authorization, corresponding to ML-DSA-65's 192-bit classical strength benchmark. P2MR's 256-bit root has 128-bit generic collision resistance, but stealing a particular, already-funded output by substituting another spend path requires a target second preimage for its fixed root. That attack has a different bound. Pure ML-DSA signs the full transaction message, so the authorization layer does not add a 256-bit digest collision bottleneck. The security analysis below treats these attacks separately.
 
 ## Specification
 
@@ -45,7 +45,7 @@ The Merkle depth `m` MUST be at least 1. BIP 360 accepts a depth-zero path witho
 
 ### Witness and validation
 
-After BIP 360 verifies the P2MR Merkle commitment, the `0xc4` leaf has exactly this witness stack, in serialized order:
+After BIP 360 verifies the P2MR Merkle commitment, dispatch leaf version `0xc4` to the following rule before the generic depth-zero success case. The leaf has exactly this witness stack, in serialized order:
 
 `[signature, public_key, leaf_script, control_block]`
 
@@ -79,13 +79,13 @@ The signer computes `ML-DSA.Sign(sk, M, ctx)` and places the 3,309-byte signatur
 
 ### Resource bounds
 
-Each valid `0xc4` input contains one ML-DSA-65 signature and one public key. Existing block-weight accounting charges their serialized witness bytes. A single valid signature and public key require at least 5,261 witness bytes before the script, control block and length prefixes, so block weight limits the number of verifications. Implementations MUST perform all structural checks and the SHA-256 public-key commitment check before the ML-DSA verification. No additional signature opcodes execute in this leaf.
+Each valid `0xc4` input contains one ML-DSA-65 signature and one public key. Existing block-weight accounting charges their serialized witness bytes. A single valid signature and public key require at least 5,261 witness bytes before the script, control block and length prefixes, so block weight limits the number of verifications. Implementations MUST perform all structural checks and the SHA-256 public-key commitment check before the ML-DSA verification. Merkle depth is at most 128. No additional signature opcodes execute in this leaf.
+
+The total length of messages `M` verified for all `0xc4` inputs in a block MUST NOT exceed 16,777,216 bytes, independently of signature caching. Count the length once for every such input. Reject a block exceeding this limit before performing its ML-DSA verifications. This bounds repeated hashing when a transaction has many inputs; the complete transcript is otherwise hashed once per signature. The reference transaction validator enforces the corresponding per-transaction bound. This resource rule is additional to Bitcoin's existing transaction and block validation.
 
 ## Rationale
 
 Pure ML-DSA signs the canonical transaction transcript and avoids an application-level 256-bit transaction digest. The full input and output lists yield one simple ALL-only signature mode, including all spent amounts and scripts needed by offline signers. Fixed-format native leaf verification accommodates multi-kilobyte ML-DSA objects without changing Tapscript's stack rules. P2MR allows a separate post-quantum recovery leaf in the same output.
-
-The witness-v3 key-path proposal has a smaller single-path rule set and does not depend on BIP 360. This BIP trades that simplicity for a P2MR tree that can commit to independent post-quantum authorization paths. Wallets can use distinct primary and recovery ML-DSA keys. The alternative SHRINCS scheme can be considered separately after its cryptographic review.
 
 ## Backward Compatibility
 
@@ -93,13 +93,15 @@ This BIP restricts a previously undefined P2MR leaf version and is a soft fork r
 
 ## Security Considerations
 
-The rule prevents a quantum attacker who learns the ML-DSA public key from deriving an ECC private key, because no ECC key is used in this leaf. It protects BTC transferred to a P2MR output whose *every* spendable path is post-quantum secure. A fixed 256-bit P2MR root and a fixed 256-bit `SHA256(pk)` commitment require target second-preimage attacks to substitute a different spendable path or public key. Generic SHA-256 preimage search has 256-bit classical and approximately 128-bit quantum query complexity under standard idealized assumptions; these exceed the Category 3 benchmarks. The 128-bit classical generic collision bound concerns finding *some pair* of roots or key commitments before an output is fixed, and is relevant to malicious address construction and multi-target analyses. The transaction authorization is pure ML-DSA-65 over the full serialized message, with no application-level 256-bit prehash. This is a Category 3 design target, subject to the security of ML-DSA, SHA-256, the exact commitment construction, and implementation review.
+The leaf requires ML-DSA-65 authorization for the transaction message. It protects BTC transferred to a P2MR output whose *every* spendable path is post-quantum secure. A fixed 256-bit P2MR root and a fixed 256-bit `SHA256(pk)` commitment require target second-preimage attacks to substitute a different spendable path or public key. Generic SHA-256 preimage search has 256-bit classical and approximately 128-bit quantum query complexity under standard idealized assumptions; these exceed the Category 3 benchmarks. The 128-bit classical generic collision bound concerns finding *some pair* of roots or key commitments before an output is fixed, and is relevant to malicious address construction and multi-target analyses. The transaction authorization is pure ML-DSA-65 over the full serialized message, with no application-level 256-bit prehash. This is a Category 3 design target, subject to the security of ML-DSA, SHA-256, the exact commitment construction, and implementation review.
 
 Migration spends from old ECC outputs remain exposed to their existing authorization rules until confirmed in a protected output. Wallet implementations must encrypt private keys in encrypted wallets, enforce wallet locking for signing, and avoid process-global plaintext key stores.
 
 ## Reference Implementation and Test Vectors
 
-The accompanying `p2mr_mldsa65_reference.py` implements the canonical message serializer and P2MR leaf commitment construction using Python's standard library. Its fixed vectors include the full message bytes and leaf hashes. Full consensus integration and independent FIPS 204 verification vectors are required before this specification can advance to Complete.
+`p2mr_mldsa65_reference.py` implements canonical serialization and P2MR commitments. `p2mr_mldsa65_verify.py` implements the leaf authorization checks and FIPS 204 verification with the specified context. `experiment/run.py` runs two independent loopback HTTP validators with private UTXO state, primary and recovery spending, adversarial mutations, and double-spend rejection. These nodes are a protocol harness; Bitcoin Core block validation is separate integration work.
+
+ML-DSA signatures with the protocol context are cross-verified using `dilithium-py` and `pqcrypto` in both directions. The experiment exports a complete valid authorization vector. `experiment/pqc_attack.py` implements bounded candidate-key attacks on the new output's SHA-256 public-key commitment using gate circuits and Suzuki-Trotter simulated annealing on a Zephyr graph. The candidate hashes are precomputed classically; these experiments measure the specified searches and validation behavior. The cryptographic security argument uses FIPS 204 ML-DSA-65 assumptions and the commitment analysis above.
 
 ### Serialization vector
 

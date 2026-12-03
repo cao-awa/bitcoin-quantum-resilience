@@ -1,0 +1,103 @@
+# Bitcoin Quantum Resilience
+
+**Post-quantum transaction authorization for BTC using P2MR and ML-DSA-65.**
+
+Bitcoin Quantum Resilience proposes a Bitcoin protocol extension that lets owners move BTC into outputs authorized by post-quantum signatures. It combines the script trees of [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) with ML-DSA-65, the NIST Category 3 signature scheme standardized in [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final).
+
+The repository contains the [BIP specification](bip-p2mr-mldsa65.md), Python authorization code, executable test vectors, and local attack experiments. The current implementation is a Python protocol harness; Bitcoin Core integration and network activation remain development work.
+
+## Design
+
+A P2MR output commits to a tree of spending paths. This proposal assigns leaf version `0xc4` to a fixed ML-DSA-65 authorization rule. Primary and recovery paths can use separate post-quantum keys.
+
+| Component | Definition |
+| --- | --- |
+| Output | P2MR, witness version 2 |
+| Authorization leaf | `0xc4`, control byte `0xc5` |
+| Signature | FIPS 204 ML-DSA-65, 3,309 bytes |
+| Public key | 1,952 bytes |
+| Leaf contents | `SHA256(public_key)` |
+| Signature message | Canonical transaction transcript, signed with pure ML-DSA |
+| Context | `Bitcoin-P2MR-MLDSA65` |
+| Transaction commitments | All inputs, spent amounts and scripts, sequences, outputs, input index, and leaf hash |
+| Spending mode | ALL only, no annex |
+| Merkle depth | 1–128 |
+
+The witness is:
+
+```text
+[signature, public_key, leaf_script, control_block]
+```
+
+The verifier checks witness structure, the public-key commitment, the Merkle path, and the ML-DSA signature. The message is signed directly rather than first compressed into a 32-byte transaction digest. Every spendable path must use post-quantum authorization for the complete output to have that protection.
+
+## Security target
+
+The authorization layer targets NIST Category 3 using ML-DSA-65. Its 192-bit classical security benchmark is distinct from a claim of 192-bit quantum attack cost. The cryptographic argument depends on ML-DSA's underlying assumptions, SHA-256 commitments, and correct protocol implementation.
+
+The specification distinguishes attacks on a fixed funded output from finding an arbitrary pair of colliding commitments. It also explains the transaction-digest strength limitation in the earlier witness-v3 ML-DSA-65 proposal. The full argument and protocol rules are in the [BIP](bip-p2mr-mldsa65.md).
+
+## Run
+
+Create an environment with Python 3.10 or 3.11 and install the pinned experiment dependencies:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r experiment/requirements.txt
+```
+
+Run these commands from the repository root:
+
+```bash
+python -m unittest -v test_p2mr_mldsa65_reference.py
+python p2mr_mldsa65_reference.py
+python experiment/run.py
+python experiment/pqc_attack.py
+python experiment/plot.py
+```
+
+`run.py` starts and stops two HTTP validators on dynamically assigned loopback ports. It tests real ML-DSA signatures and independent UTXO state, and checks signature interoperability between `dilithium-py` and `pqcrypto`. `pqc_attack.py` runs the candidate-search experiments locally. No quantum service account is required.
+
+## Experiments
+
+The recorded run used seed `20261203` and Python 3.9.6. The installation instructions above use newer Python versions supported by Qiskit.
+
+| Experiment | Recorded result |
+| --- | --- |
+| Local authorization network | 356 checks, 0 mismatches |
+| Invalid authorizations accepted | 0 |
+| Signatures with the protocol context | Verified between two ML-DSA implementations in both directions |
+| Attacker-owned key and path substitutions | All 64 node checks rejected |
+| Gate simulation | 8 circuits, 4,096 shots each, 0 target matches |
+| Simulated quantum annealing | 288 reads, 0 target matches |
+
+The gate experiment searches a fixed set of 256 attacker-owned keys using an ideal eight-qubit candidate-index circuit. IBM Heron r2 and Microsoft's announced Majorana 1 supply the capacity references. The annealing experiment embeds a candidate-selection QUBO in an ideal Zephyr subgraph capped at 4,400 sites, using D-Wave Advantage2 capacity and connectivity as references. It samples with Suzuki-Trotter Monte Carlo.
+
+See [methods](experiment/README.md), [results](experiment/RESULTS.md), and [raw attack metadata](experiment/results_pqc/attack.json).
+
+## Figures
+
+Figures use mathematical axis labels and are exported as 600-dpi PNG, PDF, and SVG. The authorization figure shows verification time for valid signatures, mutated signatures, random signatures, and substituted public keys; horizontal bars mark medians.
+
+![Authorization verification time](experiment/figures/authorization.png)
+
+- [Authorization timing, PDF](experiment/figures/authorization.pdf)
+- [Candidate gate search, PDF](experiment/figures/pqc_gate.pdf)
+- [Simulated annealing, PDF](experiment/figures/pqc_sqa.pdf)
+
+## Repository
+
+| Path | Contents |
+| --- | --- |
+| [`bip-p2mr-mldsa65.md`](bip-p2mr-mldsa65.md) | Protocol specification and security analysis |
+| [`p2mr_mldsa65_reference.py`](p2mr_mldsa65_reference.py) | Transaction serialization and P2MR commitments |
+| [`p2mr_mldsa65_verify.py`](p2mr_mldsa65_verify.py) | ML-DSA leaf and transaction validation |
+| [`test_p2mr_mldsa65_reference.py`](test_p2mr_mldsa65_reference.py) | Serialization and binding tests |
+| [`experiment/`](experiment/) | Local network, attack simulations, data, and plotting code |
+
+## Author
+
+Zhi ran — [imbue2025@outlook.com](mailto:imbue2025@outlook.com)
+
+The BIP specifies the BSD 3-Clause license.

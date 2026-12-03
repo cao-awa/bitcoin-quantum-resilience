@@ -1,0 +1,15 @@
+{
+  "target_commitment": "7353a4967dc44ec7dd7aefc87fcfd33f91da3c23e2b8b3d191b08f996a9e2d9f",
+  "seed": 20261203,
+  "key_candidates": 256,
+  "marked_candidates": 0,
+  "gate_records": 8,
+  "sqa_reads": 288,
+  "sqa_matches": 0,
+  "qpu_jobs": 0,
+  "gate_model": "ideal capacity-only eight-qubit candidate-index circuit; candidate oracle classically precomputed",
+  "anneal_model": "Suzuki-Trotter Monte Carlo on embedded one-hot candidate QUBO; energy is SHA256 distance; hashes classically precomputed",
+  "dwave_model": "Advantage2-inspired ideal Zephyr subgraph capped at 4400 sites, degree at most 20; no calibration or schedule emulation",
+  "full_sha256_oracle": false,
+  "full_mldsa_key_recovery": false
+}

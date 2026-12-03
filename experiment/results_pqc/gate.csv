@@ -1,0 +1,9 @@
+machine,capacity,simulated_qubits,iterations,shots,marked_candidates,matches,min_distance
+Microsoft Majorana 1,8,8,0,4096,0,0,104
+Microsoft Majorana 1,8,8,1,4096,0,0,104
+Microsoft Majorana 1,8,8,4,4096,0,0,104
+Microsoft Majorana 1,8,8,12,4096,0,0,104
+IBM Heron r2,156,8,0,4096,0,0,104
+IBM Heron r2,156,8,1,4096,0,0,104
+IBM Heron r2,156,8,4,4096,0,0,104
+IBM Heron r2,156,8,12,4096,0,0,104
