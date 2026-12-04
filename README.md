@@ -1,6 +1,8 @@
 # Bitcoin Quantum Resilience
 
-**Post-quantum transaction authorization for BTC using P2MR and ML-DSA-65.**
+*Post-quantum transaction authorization for BTC using P2MR and ML-DSA-65.*
+
+Discussion: https://groups.google.com/g/bitcoindev/c/grlb67pHBzc
 
 Bitcoin Quantum Resilience proposes a Bitcoin protocol extension that lets owners move BTC into outputs authorized by post-quantum signatures. It combines the script trees of [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) with ML-DSA-65, the NIST Category 3 signature scheme standardized in [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final).
 
