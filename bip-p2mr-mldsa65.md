@@ -6,6 +6,7 @@ Status: Draft
 Type: Specification
 Assigned: ?
 License: BSD-3-Clause
+Discussion: 2026-12-03: https://groups.google.com/g/bitcoindev/c/grlb67pHBzc
 Requires: 360
 
 ## Abstract
