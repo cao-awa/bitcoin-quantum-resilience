@@ -1,17 +1,13 @@
 use crate::{bench::fixture, ledger::*, protocol::*};
 use std::sync::Arc;
 
-#[test]
-fn python_authorization_vector() {
-    let v: serde_json::Value =
-        serde_json::from_str(include_str!("../tests/vectors/authorization.json")).unwrap();
+fn check_authorization_vector(v: &serde_json::Value, signing_input: usize) -> (Tx, Vec<Output>) {
     let t = &v["tx"];
-    let tx = Tx {
+    let inputs = t["inputs"].as_array().unwrap();
+    let mut tx = Tx {
         version: t["version"].as_i64().unwrap() as i32,
         lock_time: t["lock_time"].as_u64().unwrap() as u32,
-        inputs: t["inputs"]
-            .as_array()
-            .unwrap()
+        inputs: inputs
             .iter()
             .map(|i| Input {
                 prev: OutPoint {
@@ -33,13 +29,14 @@ fn python_authorization_vector() {
                 script: hex::decode(o[1].as_str().unwrap()).unwrap(),
             })
             .collect(),
-        witnesses: vec![v["witness"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|x| hex::decode(x.as_str().unwrap()).unwrap())
-            .collect()],
+        witnesses: vec![Vec::new(); inputs.len()],
     };
+    tx.witnesses[signing_input] = v["witness"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| hex::decode(x.as_str().unwrap()).unwrap())
+        .collect();
     let spent: Vec<_> = v["spent"]
         .as_array()
         .unwrap()
@@ -50,14 +47,46 @@ fn python_authorization_vector() {
         })
         .collect();
     let base = tx.transcript(&spent).unwrap();
+    let pk = &tx.witnesses[signing_input][1];
+    assert_eq!(hex::encode(CONTEXT), v["context"].as_str().unwrap());
     assert_eq!(
-        hex::encode(message(&base, 0, &tx.witnesses[0][1])),
+        hex::encode(message(&base, signing_input, pk)),
         v["message"].as_str().unwrap()
     );
-    check_leaf(&tx, &spent, 0, &base).unwrap();
-    let mut bad = tx.clone();
+    check_leaf(&tx, &spent, signing_input, &base).unwrap();
+    (tx, spent)
+}
+
+#[test]
+fn python_authorization_vector() {
+    let v = serde_json::from_str(include_str!("../tests/vectors/authorization.json")).unwrap();
+    let (mut bad, spent) = check_authorization_vector(&v, 0);
     bad.outputs[0].value -= 1;
     assert!(check_leaf(&bad, &spent, 0, &bad.transcript(&spent).unwrap()).is_err());
+}
+
+#[test]
+fn two_input_authorization_vector() {
+    let v: serde_json::Value = serde_json::from_str(include_str!(
+        "../tests/vectors/authorization_two_inputs.json"
+    ))
+    .unwrap();
+    let index = v["signing_input"].as_u64().unwrap() as usize;
+    assert_eq!(index, 1);
+    let (tx, mut spent) = check_authorization_vector(&v, index);
+    assert_eq!(
+        hex::encode(tx.encode(false)),
+        v["unsigned_tx"].as_str().unwrap()
+    );
+    let display_txids = v["display_txids"].as_array().unwrap();
+    assert_eq!(tx.inputs.len(), display_txids.len());
+    for (input, expected) in tx.inputs.iter().zip(display_txids) {
+        let mut display = input.prev.txid;
+        display.reverse();
+        assert_eq!(hex::encode(display), expected.as_str().unwrap());
+    }
+    spent[0].value += 1;
+    assert!(check_leaf(&tx, &spent, index, &tx.transcript(&spent).unwrap()).is_err());
 }
 
 #[test]
