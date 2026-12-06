@@ -4,6 +4,8 @@
 
 Discussion: https://groups.google.com/g/bitcoindev/c/grlb67pHBzc
 
+Pull requests: https://github.com/bitcoin/bips/pull/2398
+
 Bitcoin Quantum Resilience proposes a Bitcoin protocol extension that lets owners move BTC into outputs authorized by post-quantum signatures. It combines the script trees of [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) with ML-DSA-65, the NIST Category 3 signature scheme standardized in [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final).
 
 The repository contains the [BIP specification](bip-p2mr-mldsa65.md), Python authorization code, executable test vectors, and local attack experiments. The implementation includes Python and Rust authorization code and a native Bitcoin Core consensus prototype for regtest. Network activation remains a deployment decision.
