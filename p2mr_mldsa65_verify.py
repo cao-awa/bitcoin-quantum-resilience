@@ -55,7 +55,12 @@ def validate_transaction(tx, spent, witnesses):
     if sum(x.value for x in spent) > MAX_MONEY:
         return False
     try:
-        total = sum(len(signature_message(tx, spent, i, w[1])) for i, w in enumerate(witnesses))
+        # Every message shares the transaction/spent-output prefix and ends in
+        # a fixed-size input index and leaf hash. Validate every key's shape
+        # before using one message length; authorization still binds each input.
+        if any(len(w) != 4 or len(w[1]) != PK_SIZE for w in witnesses):
+            return False
+        total = len(tx.inputs) * len(signature_message(tx, spent, 0, witnesses[0][1]))
     except (ValueError, OverflowError, IndexError):
         return False
     if total > MAX_BLOCK_MESSAGE_BYTES:
