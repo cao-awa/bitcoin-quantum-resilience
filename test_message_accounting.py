@@ -1,4 +1,4 @@
-"""Length accounting must not reuse any input's authorization message."""
+"""Length accounting reuses input zero's message only for input zero."""
 import json
 from pathlib import Path
 import unittest
@@ -23,14 +23,14 @@ def fixture(n=2, script_size=1):
 
 
 class MessageAccountingTests(unittest.TestCase):
-    def test_one_preflight_and_distinct_authorization_messages(self):
+    def test_one_serialization_per_input_and_distinct_messages(self):
         for n in (1, 8, 32):
             with self.subTest(n=n):
                 tx, spent, ws = fixture(n)
                 expected = [signature_message(tx, spent, i, w[1]) for i, w in enumerate(ws)]
                 with patch.object(v, 'signature_message', wraps=signature_message) as serialize, patch.object(v.ML_DSA_65, 'verify', return_value=True) as verify:
                     self.assertTrue(v.validate_transaction(tx, spent, ws))
-                    self.assertEqual(serialize.call_count, n + 1)
+                    self.assertEqual(serialize.call_count, n)
                     self.assertEqual([c.args[1] for c in verify.call_args_list], expected)
                     self.assertEqual(len(set(expected)), n)
 
@@ -48,9 +48,24 @@ class MessageAccountingTests(unittest.TestCase):
 
     def test_malformed_later_witness_rejected_before_crypto(self):
         tx, spent, ws = fixture()
-        for bad in ((), (b'',), ws[1][:3], ws[1] + (b'extra',),
-                    (ws[1][0], b'short', *ws[1][2:])):
-            with self.subTest(length=len(bad)), patch.object(v.ML_DSA_65, 'verify') as verify:
+        w = ws[1]
+        bads = {
+            'empty witness': (),
+            'one item': (b'',),
+            'missing item': w[:3],
+            'extra item': w + (b'extra',),
+            'short key': (w[0], b'short', *w[2:]),
+            'short signature': (b'short', *w[1:]),
+            'short script': (*w[:2], b'bad', w[3]),
+            'wrong script hash': (*w[:2], bytes(32), w[3]),
+            'short control': (*w[:3], b'bad'),
+            'unaligned control': (*w[:3], bytes([CONTROL_BYTE]) + bytes(33)),
+            'oversized control': (*w[:3], bytes([CONTROL_BYTE]) + bytes(4097)),
+            'wrong control byte': (*w[:3], b'\x00' + w[3][1:]),
+            'wrong Merkle path': (*w[:3], bytes([CONTROL_BYTE]) + bytes(32)),
+        }
+        for name, bad in bads.items():
+            with self.subTest(case=name), patch.object(v.ML_DSA_65, 'verify') as verify:
                 self.assertFalse(v.validate_transaction(tx, spent, (ws[0], bad)))
                 verify.assert_not_called()
 
@@ -87,6 +102,10 @@ class MessageAccountingTests(unittest.TestCase):
         ws = tuple((v.ML_DSA_65.sign(sk, signature_message(tx, spent, i, pk), ctx=CONTEXT, deterministic=True),
                     pk, leaf_script(pk), bytes([CONTROL_BYTE]) + leaf_hash(recovery)) for i, (pk, sk) in enumerate(keys))
         self.assertTrue(v.validate_transaction(tx, spent, ws))
+        for i, w in enumerate(ws):
+            self.assertTrue(v.validate_authorization(tx, spent, i, w))
+        bad_signature = bytes([ws[1][0][0] ^ 1]) + ws[1][0][1:]
+        self.assertFalse(v.validate_transaction(tx, spent, (ws[0], (bad_signature, *ws[1][1:]))))
         self.assertFalse(v.validate_transaction(tx, spent, ws[::-1]))
         self.assertFalse(v.validate_transaction(replace(tx, lock_time=1), spent, ws))
 

@@ -14,9 +14,8 @@ MAX_BLOCK_MESSAGE_BYTES = 16_777_216
 MAX_MONEY = 21_000_000 * 100_000_000
 
 
-def validate_authorization(tx, spent, input_index, witness):
-    if not 0 <= input_index < len(tx.inputs) or len(tx.inputs) != len(spent):
-        return False
+def _validate_witness(spent_output, witness):
+    """Check witness shape and commitment before signature verification."""
     if len(witness) != 4:
         return False
     signature, pubkey, script, control = witness
@@ -29,13 +28,24 @@ def validate_authorization(tx, spent, input_index, witness):
     root = tagged_hash("TapLeaf", bytes((LEAF_VERSION,)) + compact_size(len(script)) + script)
     for offset in range(1, len(control), 32):
         root = branch_hash(root, control[offset:offset + 32])
-    if spent[input_index].script_pubkey != b"\x52\x20" + root:
+    return spent_output.script_pubkey == b"\x52\x20" + root
+
+
+def _verify_message(pubkey, message, signature):
+    if len(message) > MAX_BLOCK_MESSAGE_BYTES:
+        return False
+    return ML_DSA_65.verify(pubkey, message, signature, ctx=CONTEXT)
+
+
+def validate_authorization(tx, spent, input_index, witness):
+    if not 0 <= input_index < len(tx.inputs) or len(tx.inputs) != len(spent):
+        return False
+    if not _validate_witness(spent[input_index], witness):
         return False
     try:
+        signature, pubkey, _, _ = witness
         message = signature_message(tx, spent, input_index, pubkey)
-        if len(message) > MAX_BLOCK_MESSAGE_BYTES:
-            return False
-        return ML_DSA_65.verify(pubkey, message, signature, ctx=CONTEXT)
+        return _verify_message(pubkey, message, signature)
     except (ValueError, OverflowError, IndexError):
         return False
 
@@ -55,14 +65,17 @@ def validate_transaction(tx, spent, witnesses):
     if sum(x.value for x in spent) > MAX_MONEY:
         return False
     try:
-        # Every message shares the transaction/spent-output prefix and ends in
-        # a fixed-size input index and leaf hash. Validate every key's shape
-        # before using one message length; authorization still binds each input.
-        if any(len(w) != 4 or len(w[1]) != PK_SIZE for w in witnesses):
+        # Validate every witness before cryptography. Messages share the
+        # transaction/spent-output prefix and have fixed-size index/leaf suffixes.
+        if not all(_validate_witness(output, w) for output, w in zip(spent, witnesses)):
             return False
-        total = len(tx.inputs) * len(signature_message(tx, spent, 0, witnesses[0][1]))
+        first_message = signature_message(tx, spent, 0, witnesses[0][1])
+        if len(tx.inputs) * len(first_message) > MAX_BLOCK_MESSAGE_BYTES:
+            return False
+        for i, (signature, pubkey, _, _) in enumerate(witnesses):
+            message = first_message if i == 0 else signature_message(tx, spent, i, pubkey)
+            if not _verify_message(pubkey, message, signature):
+                return False
+        return True
     except (ValueError, OverflowError, IndexError):
         return False
-    if total > MAX_BLOCK_MESSAGE_BYTES:
-        return False
-    return all(validate_authorization(tx, spent, i, w) for i, w in enumerate(witnesses))
